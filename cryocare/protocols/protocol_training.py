@@ -6,7 +6,7 @@ from os.path import join
 import numpy as np
 
 from cryocare.protocols.protocol_base import ProtCryoCAREBase
-from cryocare.utils import checkInputTomoSetsSize, getModelName
+from cryocare.utils import checkInputTomoSetsSize, getModelName, pairHalves
 from pyworkflow import BETA
 from pyworkflow.protocol import params, IntParam, FloatParam, Positive, LT, GT, GE, LEVEL_ADVANCED, EnumParam
 from pyworkflow.utils import makePath, moveFile
@@ -167,9 +167,9 @@ class ProtCryoCARETraining(ProtCryoCAREBase):
         if self.areEvenOddLinked.get():
             fnOdd, fnEven = self.getOddEvenLists()
         else:
-            self._getListOfTomoNames(self.evenTomos.get())
-            fnOdd = self._getListOfTomoNames(self.oddTomos.get())
-            fnEven = self._getListOfTomoNames(self.evenTomos.get())
+            pairs = pairHalves(self.evenTomos.get(), self.oddTomos.get())
+            fnEven = [even.getFileName() for even, _ in pairs]
+            fnOdd = [odd.getFileName() for _, odd in pairs]
 
         config = {
             'even': fnEven,
@@ -258,18 +258,19 @@ class ProtCryoCARETraining(ProtCryoCAREBase):
         else:
             evenTomos = self.evenTomos.get()
             oddTomos = self.oddTomos.get()
-            xe, ye, ze = evenTomos.getDimensions()
-            xo, yo, zo = oddTomos.getDimensions()
-            for idim in [xe, ye, ze, xo, yo, zo]:
-                if idim <= 2 * sideLength:
-                    validateMsgs.append('X, Y and Z dimensions of the tomograms introduced must satisfy the '
-                                        'condition\n\n*dimension > 2 x SideLength*\n\n'
-                                        '(X, Y, Z) = (%i, %i, %i)\n'
-                                        'SideLength = %i\n\n' % (xe, ye, ze, sideLength))
-                    msg = checkInputTomoSetsSize(evenTomos, oddTomos)
-                    if msg:
-                        validateMsgs.append(msg)
-                    break
+            if evenTomos and oddTomos:  # A missing one is already reported
+                xe, ye, ze = evenTomos.getDimensions()
+                xo, yo, zo = oddTomos.getDimensions()
+                for idim in [xe, ye, ze, xo, yo, zo]:
+                    if idim <= 2 * sideLength:
+                        validateMsgs.append('X, Y and Z dimensions of the tomograms introduced must satisfy the '
+                                            'condition\n\n*dimension > 2 x SideLength*\n\n'
+                                            '(X, Y, Z) = (%i, %i, %i)\n'
+                                            'SideLength = %i\n\n' % (xe, ye, ze, sideLength))
+                        break
+                msg = checkInputTomoSetsSize(evenTomos, oddTomos)
+                if msg:
+                    validateMsgs.append(msg)
 
         # Check the patch conditions
         if sideLength % 2 != 0:

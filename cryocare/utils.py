@@ -23,9 +23,16 @@
 # *  e-mail address 'scipion@cnb.csic.es'
 # *
 # **************************************************************************
+import logging
+import re
 from os.path import join
 from pyworkflow.utils import createLink
 from cryocare.constants import TRAIN_DATA_FN, VALIDATION_DATA_FN, CRYOCARE_MODEL_TGZ
+
+logger = logging.getLogger(__name__)
+
+# The half a tomogram comes from, when it is part of its tsId (e.g. TS_01_Even and TS_01_Odd)
+HALF_WORD = re.compile(r'[_.-]?(even|odd)', re.IGNORECASE)
 
 
 def checkInputTomoSetsSize(evenTomoSet, oddTomoSet):
@@ -41,6 +48,27 @@ def checkInputTomoSetsSize(evenTomoSet, oddTomoSet):
                     xe=xe, ye=ye, ze=ze, ne=ne, xo=xo, yo=yo, zo=zo, no=no))
 
     return message
+
+def pairHalves(evenTomoSet, oddTomoSet):
+    """[(even, odd)] clones of the tomograms of two Sets of halves, each even with the odd of its tilt series.
+
+    The pairs are matched by tsId, ignoring the word even/odd in it. When the tsIds of both Sets do not match one
+    to one, there is nothing to match them by, and they are paired in the order of the Sets.
+    """
+    evens = [tomo.clone() for tomo in evenTomoSet]
+    odds = [tomo.clone() for tomo in oddTomoSet]
+
+    def key(tomo):
+        return HALF_WORD.sub('', tomo.getTsId() or '')
+
+    oddsByKey = {key(tomo): tomo for tomo in odds}
+    evenKeys = [key(tomo) for tomo in evens]
+    if len(set(evenKeys)) == len(evens) == len(odds) == len(oddsByKey) and set(evenKeys) == set(oddsByKey):
+        return [(even, oddsByKey[evenKey]) for even, evenKey in zip(evens, evenKeys)]
+    logger.warning('The tsIds of the even and odd tomograms do not match one to one: they are paired in the order '
+                   'of their sets.')
+    return list(zip(evens, odds))
+
 
 def makeDatasetSymLinks(prot, trainDataDir):
     # The prediction is expecting the training and validation datasets to be in the same place as the training
