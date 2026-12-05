@@ -54,13 +54,15 @@ class ProtCryoCAREBase(EMProtocol):
         # As the input tomograms parameter change based on a condition, all of them must allow empty values at the
         # form level. Thus, the tomograms introduced needs to be validated here
         errorMsg = []
+        # Whether an input was chosen, not whether it was produced yet: in a workflow launched from scratch it is
+        # produced later, and the scheduler waits for it
         if self.areEvenOddLinked.get():
-            if not self.tomos.get():
+            if not self.tomos.hasValue():
                 errorMsg.append('If the parameter "Are odd-even associated to the Tomograms?" was set to Yes, a set '
                                 'of tomograms with the even/odd sets associated to its metadata must be introduced.')
 
         else:
-            if not self.evenTomos.get() or not self.oddTomos.get():
+            if not self.evenTomos.hasValue() or not self.oddTomos.hasValue():
                 errorMsg.append('If the parameter "Are odd-even associated to the Tomograms?" was set to No, a set '
                                 'of even tomograms and a set of odd tomograms must be introduced.')
         return errorMsg
